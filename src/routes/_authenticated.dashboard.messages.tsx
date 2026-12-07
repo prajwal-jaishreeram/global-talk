@@ -828,7 +828,16 @@ export default function MessagesPage() {
         </div>
 
         {nums.length > 0 && (
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              size="sm"
+              onClick={() => setIsComposeOpen(true)}
+              className="h-10 gap-2 rounded-xl px-4 text-xs font-semibold shadow-sm"
+            >
+              <Send className="h-3.5 w-3.5" />
+              <span>Send SMS</span>
+            </Button>
+
             <div className="flex items-center gap-2 rounded-xl border border-border bg-card/60 p-1.5 px-3 shadow-2xs">
               <Smartphone className="h-4 w-4 text-muted-foreground" />
               <div className="flex flex-col">
@@ -1331,12 +1340,28 @@ export default function MessagesPage() {
 
                   {/* Threads List with High Contrast Legible Colors */}
                   {threads.length === 0 ? (
-                    <div className="p-8 text-center text-sm text-muted-foreground m-auto">
-                      <Inbox className="mx-auto mb-2 h-7 w-7 opacity-40" />
-                      <p className="font-medium text-xs text-foreground">No conversations found</p>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">
-                        {searchQuery ? "Try another search term" : "Click '+ New Message' to start texting."}
-                      </p>
+                    <div className="p-8 text-center text-sm text-muted-foreground m-auto space-y-3">
+                      <div>
+                        <Inbox className="mx-auto mb-2 h-7 w-7 opacity-40" />
+                        <p className="font-medium text-xs text-foreground">No conversations found</p>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          {searchQuery ? "Try another search term or send a new SMS." : "Click '+ New Message' to start texting."}
+                        </p>
+                      </div>
+                      {searchQuery.replace(/\D/g, "").length >= 7 && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="h-8 gap-1.5 text-xs"
+                          onClick={() => {
+                            setComposeRecipient(normalizeE164(searchQuery.trim()));
+                            setIsComposeOpen(true);
+                          }}
+                        >
+                          <Send className="h-3 w-3" />
+                          <span>Send SMS to {normalizeE164(searchQuery.trim())}</span>
+                        </Button>
+                      )}
                     </div>
                   ) : (
                     <ul className="flex-1 overflow-y-auto divide-y divide-border/40 [scrollbar-width:thin] [scrollbar-color:rgba(150,160,180,0.25)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-muted-foreground/25 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent">
@@ -1464,8 +1489,16 @@ export default function MessagesPage() {
                       </div>
                       <h3 className="font-semibold text-base text-foreground">Select a conversation</h3>
                       <p className="mt-1 text-xs text-muted-foreground max-w-sm">
-                        Choose any message thread from the left or click <strong>New Message</strong> to start texting.
+                        Choose any message thread from the left or start a new SMS to any mobile number.
                       </p>
+                      <Button
+                        size="sm"
+                        onClick={() => setIsComposeOpen(true)}
+                        className="mt-4 gap-1.5 text-xs"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>New SMS Message</span>
+                      </Button>
                     </div>
                   ) : (
                     <>
@@ -2477,15 +2510,51 @@ export default function MessagesPage() {
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
               <Label className="text-xs">From Virtual Number:</Label>
-              <div className="rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-xs font-semibold text-foreground">
-                {from}
-              </div>
+              {nums.length > 1 ? (
+                <Select value={from} onValueChange={handleSenderChange}>
+                  <SelectTrigger className="h-9 font-mono text-xs font-semibold">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {nums.map((n) => (
+                      <SelectItem key={n.id} value={n.phone_number} className="font-mono text-xs">
+                        {formatPhoneDisplay(n.phone_number)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <div className="rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-xs font-semibold text-foreground">
+                  {formatPhoneDisplay(from)}
+                </div>
+              )}
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="compose-to" className="text-xs">
-                To (Recipient Phone Number with Country Code):
-              </Label>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="compose-to" className="text-xs">
+                  To (Phone Number with Country Code):
+                </Label>
+                <div className="flex items-center gap-1">
+                  {[
+                    { code: "+1", label: "+1 US" },
+                    { code: "+91", label: "+91 IN" },
+                    { code: "+44", label: "+44 UK" },
+                  ].map((c) => (
+                    <button
+                      key={c.code}
+                      type="button"
+                      onClick={() => {
+                        const stripped = composeRecipient.replace(/^\+\d{1,3}\s*/, "");
+                        setComposeRecipient(stripped ? `${c.code} ${stripped}` : `${c.code} `);
+                      }}
+                      className="rounded border border-border bg-muted/50 px-1.5 py-0.5 text-[10px] font-mono font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <Input
                 id="compose-to"
                 placeholder="e.g. +1 415 555 2671 or +91 8605222604"
@@ -2493,18 +2562,67 @@ export default function MessagesPage() {
                 onChange={(e) => setComposeRecipient(e.target.value)}
                 className="text-xs font-mono"
               />
+
+              {/* Quick-pick saved recipients & recent threads */}
+              {(() => {
+                const contactMap = new Map<string, string>();
+                for (const r of recipients) {
+                  contactMap.set(r.number, r.name ? `${r.name} (${formatPhoneDisplay(r.number)})` : formatPhoneDisplay(r.number));
+                }
+                for (const t of threads.slice(0, 6)) {
+                  if (!contactMap.has(t.peer)) {
+                    contactMap.set(t.peer, formatPhoneDisplay(t.peer));
+                  }
+                }
+                const quickList = Array.from(contactMap.entries()).slice(0, 6);
+                if (quickList.length === 0) return null;
+
+                return (
+                  <div className="space-y-1 pt-0.5">
+                    <span className="text-[10px] font-medium text-muted-foreground">Quick Pick:</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {quickList.map(([num, label]) => (
+                        <button
+                          key={num}
+                          type="button"
+                          onClick={() => setComposeRecipient(num)}
+                          className={cn(
+                            "rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors",
+                            normalizeE164(composeRecipient) === num
+                              ? "border-primary bg-primary/10 text-primary"
+                              : "border-border bg-muted/40 text-muted-foreground hover:bg-accent hover:text-foreground",
+                          )}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="compose-text" className="text-xs">
-                Message Content:
-              </Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="compose-text" className="text-xs">
+                  Message Content:
+                </Label>
+                <span className="text-[10px] text-muted-foreground">
+                  {composeBody.length} chars · {Math.max(1, Math.ceil(composeBody.length / 160))} SMS
+                </span>
+              </div>
               <textarea
                 id="compose-text"
                 rows={4}
-                placeholder="Type your SMS message here…"
+                placeholder="Type your SMS message here… (Ctrl+Enter to send)"
                 value={composeBody}
                 onChange={(e) => setComposeBody(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && composeRecipient.trim() && composeBody.trim() && !composing) {
+                    e.preventDefault();
+                    onComposeSend();
+                  }
+                }}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring text-foreground"
               />
             </div>
