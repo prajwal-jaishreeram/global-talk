@@ -16,11 +16,20 @@ import {
   KeyRound,
   LogOut,
   CheckCircle2,
+  Bot,
+  Copy,
+  Trash2,
+  Plus,
 } from "lucide-react";
 import {
   listMyPhoneNumbers,
   listVerifiedCallerIds,
 } from "@/lib/telnyx.functions";
+import {
+  listMcpApiKeys,
+  createMcpApiKey,
+  revokeMcpApiKey,
+} from "@/lib/mcp-keys.functions";
 import {
   getBillingStatus,
   saveAutoTopupSettings,
@@ -39,6 +48,9 @@ function SettingsPage() {
   const fetchCallerIds = useServerFn(listVerifiedCallerIds);
   const fetchBilling = useServerFn(getBillingStatus);
   const saveAutoTopupFn = useServerFn(saveAutoTopupSettings);
+  const fetchMcpKeys = useServerFn(listMcpApiKeys);
+  const createMcpKeyFn = useServerFn(createMcpApiKey);
+  const revokeMcpKeyFn = useServerFn(revokeMcpApiKey);
   const { balance } = useCreditBalance();
 
   const [email, setEmail] = useState("");
@@ -57,8 +69,18 @@ function SettingsPage() {
   const [callerIds, setCallerIds] = useState<
     { phone_number: string; status: string }[]
   >([]);
+  const [mcpKeys, setMcpKeys] = useState<
+    { id: string; name: string; key_prefix: string; last_used_at: string | null; created_at: string }[]
+  >([]);
+  const [newKeyName, setNewKeyName] = useState("Muse AI");
+  const [creatingMcpKey, setCreatingMcpKey] = useState(false);
+  const [revealedRawKey, setRevealedRawKey] = useState<string | null>(null);
+  const [mcpEndpointUrl, setMcpEndpointUrl] = useState("/api/mcp");
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      setMcpEndpointUrl(`${window.location.origin}/api/mcp`);
+    }
     let cancelled = false;
     (async () => {
       const {
@@ -68,10 +90,11 @@ function SettingsPage() {
       setEmail(user.email ?? "");
       setMemberSince(new Date(user.created_at).toLocaleDateString());
 
-      const [billing, nums, cids] = await Promise.all([
+      const [billing, nums, cids, keysRes] = await Promise.all([
         fetchBilling().catch(() => null),
         fetchNumbers().catch(() => ({ numbers: [] })),
         fetchCallerIds().catch(() => ({ numbers: [] })),
+        fetchMcpKeys().catch(() => ({ keys: [] })),
       ]);
       if (cancelled) return;
       if (billing) {
@@ -86,6 +109,7 @@ function SettingsPage() {
           status: n.status,
         })),
       );
+      setMcpKeys((keysRes?.keys as any[]) ?? []);
     })();
     return () => {
       cancelled = true;
@@ -330,6 +354,114 @@ function SettingsPage() {
             <UserPlus className="h-4 w-4" /> Add a new caller ID
           </Button>
         </Link>
+      </Section>
+
+      {/* AI Assistant (MCP) */}
+      <Section icon={<Bot className="h-4 w-4" />} title="AI Assistant (Muse MCP)">
+        <p className="text-sm text-muted-foreground">
+          Connect Muse or any Streamable HTTP MCP client to manage your SMS, contacts, forwarding, caller IDs, and call history. Number purchasing is disabled.
+        </p>
+
+        <div className="mt-3 rounded-lg border border-border/70 bg-muted/40 p-3">
+          <div className="text-xs font-medium text-muted-foreground">MCP Server URL (Streamable HTTP)</div>
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <code className="truncate text-xs">{mcpEndpointUrl}</code>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1.5 px-2 text-xs"
+              onClick={() => {
+                navigator.clipboard.writeText(mcpEndpointUrl);
+                toast.success("MCP URL copied");
+              }}
+            >
+              <Copy className="h-3.5 w-3.5" /> Copy
+            </Button>
+          </div>
+        </div>
+
+        {revealedRawKey && (
+          <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3">
+            <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+              Save this API key now — you won&apos;t be able to see it again
+            </div>
+            <div className="mt-1.5 flex items-center justify-between gap-2">
+              <code className="break-all text-xs">{revealedRawKey}</code>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 shrink-0 gap-1.5 px-2 text-xs"
+                onClick={() => {
+                  navigator.clipboard.writeText(revealedRawKey);
+                  toast.success("API key copied");
+                }}
+              >
+                <Copy className="h-3.5 w-3.5" /> Copy
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Input
+            value={newKeyName}
+            onChange={(e) => setNewKeyName(e.target.value)}
+            placeholder="Key label (e.g. Muse AI)"
+            className="max-w-xs"
+          />
+          <Button
+            size="sm"
+            disabled={creatingMcpKey}
+            className="gap-1.5"
+            onClick={async () => {
+              setCreatingMcpKey(true);
+              try {
+                const res = await createMcpKeyFn({ data: { name: newKeyName.trim() || "Muse AI" } });
+                setRevealedRawKey(res.rawKey);
+                setMcpKeys((prev) => [res.key, ...prev]);
+                toast.success("API key created");
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Failed to create API key");
+              } finally {
+                setCreatingMcpKey(false);
+              }
+            }}
+          >
+            <Plus className="h-4 w-4" /> Generate API Key
+          </Button>
+        </div>
+
+        {mcpKeys.length > 0 && (
+          <ul className="mt-4 divide-y divide-border/60">
+            {mcpKeys.map((k) => (
+              <li key={k.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <div className="min-w-0">
+                  <div className="font-medium">{k.name}</div>
+                  <div className="text-xs text-muted-foreground">
+                    <code>{k.key_prefix}</code> · Created {new Date(k.created_at).toLocaleDateString()}
+                    {k.last_used_at ? ` · Last used ${new Date(k.last_used_at).toLocaleDateString()}` : ""}
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive hover:text-destructive"
+                  onClick={async () => {
+                    try {
+                      await revokeMcpKeyFn({ data: { id: k.id } });
+                      setMcpKeys((prev) => prev.filter((item) => item.id !== k.id));
+                      toast.success("API key revoked");
+                    } catch (err) {
+                      toast.error(err instanceof Error ? err.message : "Failed to revoke API key");
+                    }
+                  }}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
       </Section>
 
       <div className="pt-4 text-center text-xs text-muted-foreground">

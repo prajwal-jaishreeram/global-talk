@@ -17,6 +17,7 @@ import { Route as RatesRouteImport } from './routes/rates'
 import { Route as RefundRouteImport } from './routes/refund'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated.dashboard'
+import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as AuthLoginRouteImport } from './routes/auth.login'
 import { Route as AuthSignupRouteImport } from './routes/auth.signup'
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated.dashboard.index'
@@ -74,6 +75,11 @@ const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
   getParentRoute: () => AuthenticatedRoute,
+} as any)
+const ApiMcpRoute = ApiMcpRouteImport.update({
+  id: '/api/mcp',
+  path: '/api/mcp',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AuthLoginRoute = AuthLoginRouteImport.update({
   id: '/auth/login',
@@ -187,6 +193,7 @@ export interface FileRoutesByFullPath {
   '/refund': typeof RefundRoute
   '/terms': typeof TermsRoute
   '/dashboard': typeof AuthenticatedDashboardRouteWithChildren
+  '/api/mcp': typeof ApiMcpRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/signup': typeof AuthSignupRoute
   '/dashboard/contacts': typeof AuthenticatedDashboardContactsRoute
@@ -213,6 +220,7 @@ export interface FileRoutesByTo {
   '/rates': typeof RatesRoute
   '/refund': typeof RefundRoute
   '/terms': typeof TermsRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/signup': typeof AuthSignupRoute
   '/dashboard/contacts': typeof AuthenticatedDashboardContactsRoute
@@ -242,6 +250,7 @@ export interface FileRoutesById {
   '/refund': typeof RefundRoute
   '/terms': typeof TermsRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRouteWithChildren
+  '/api/mcp': typeof ApiMcpRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/signup': typeof AuthSignupRoute
   '/_authenticated/dashboard/contacts': typeof AuthenticatedDashboardContactsRoute
@@ -271,6 +280,7 @@ export interface FileRouteTypes {
     | '/refund'
     | '/terms'
     | '/dashboard'
+    | '/api/mcp'
     | '/auth/login'
     | '/auth/signup'
     | '/dashboard/contacts'
@@ -297,6 +307,7 @@ export interface FileRouteTypes {
     | '/rates'
     | '/refund'
     | '/terms'
+    | '/api/mcp'
     | '/auth/login'
     | '/auth/signup'
     | '/dashboard/contacts'
@@ -325,6 +336,7 @@ export interface FileRouteTypes {
     | '/refund'
     | '/terms'
     | '/_authenticated/dashboard'
+    | '/api/mcp'
     | '/auth/login'
     | '/auth/signup'
     | '/_authenticated/dashboard/contacts'
@@ -353,6 +365,7 @@ export interface RootRouteChildren {
   RatesRoute: typeof RatesRoute
   RefundRoute: typeof RefundRoute
   TermsRoute: typeof TermsRoute
+  ApiMcpRoute: typeof ApiMcpRoute
   AuthLoginRoute: typeof AuthLoginRoute
   AuthSignupRoute: typeof AuthSignupRoute
   ApiPublicPolarWebhookRoute: typeof ApiPublicPolarWebhookRoute
@@ -422,6 +435,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/dashboard'
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
       parentRoute: typeof AuthenticatedRoute
+    }
+    '/api/mcp': {
+      id: '/api/mcp'
+      path: '/api/mcp'
+      fullPath: '/api/mcp'
+      preLoaderRoute: typeof ApiMcpRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/auth/login': {
       id: '/auth/login'
@@ -600,6 +620,7 @@ const rootRouteChildren: RootRouteChildren = {
   RatesRoute: RatesRoute,
   RefundRoute: RefundRoute,
   TermsRoute: TermsRoute,
+  ApiMcpRoute: ApiMcpRoute,
   AuthLoginRoute: AuthLoginRoute,
   AuthSignupRoute: AuthSignupRoute,
   ApiPublicPolarWebhookRoute: ApiPublicPolarWebhookRoute,
