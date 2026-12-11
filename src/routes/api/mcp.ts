@@ -112,9 +112,11 @@ export const Route = createFileRoute("/api/mcp")({
           );
         }
 
+        const origin = new URL(request.url).origin;
+
         if (Array.isArray(payload)) {
           const results = (
-            await Promise.all(payload.map((item) => handleMcpJsonRpc(item, userId)))
+            await Promise.all(payload.map((item) => handleMcpJsonRpc(item, userId, origin)))
           ).filter((r): r is Record<string, unknown> => r !== null);
 
           if (results.length === 0) {
@@ -140,6 +142,7 @@ export const Route = createFileRoute("/api/mcp")({
         const result = await handleMcpJsonRpc(
           payload as Record<string, unknown>,
           userId,
+          origin,
         );
         if (result === null) {
           return new Response(null, { status: 202, headers: CORS_HEADERS });

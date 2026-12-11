@@ -56,11 +56,16 @@ async function sendTelnyxSms(from: string, to: string, text: string): Promise<st
   return json.data?.id ?? null;
 }
 
+type ToolContext = {
+  userId: string;
+  origin?: string;
+};
+
 type ToolDefinition = {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  execute: (args: unknown, userId: string) => Promise<unknown>;
+  execute: (args: unknown, userId: string, ctx: ToolContext) => Promise<unknown>;
 };
 
 const TOOLS: ToolDefinition[] = [
@@ -1039,6 +1044,309 @@ const TOOLS: ToolDefinition[] = [
       return { call: data };
     },
   },
+  {
+    name: "make_call",
+    description:
+      "Place an outbound phone call via Ring Ringa (Telnyx Call Control). Can speak an automated TTS message when answered, bridge/transfer to another phone number, or stay open for speak_on_call / hangup_call.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        to: {
+          type: "string",
+          description: "Destination phone number in E.164 format, e.g. +14155552671",
+        },
+        from: {
+          type: "string",
+          description:
+            "Optional caller ID in E.164 format (owned Ring Ringa number or verified caller ID). Defaults to your primary number or public caller ID.",
+        },
+        message: {
+          type: "string",
+          description:
+            "Optional text-to-speech message to speak automatically as soon as the recipient answers.",
+        },
+        voice: {
+          type: "string",
+          enum: ["female", "male"],
+          description: "TTS voice for the automated message (default: female)",
+        },
+        bridge_to: {
+          type: "string",
+          description:
+            "Optional E.164 phone number to bridge/transfer the call to once answered (after speaking message, if provided).",
+        },
+        hangup_after_speak: {
+          type: "boolean",
+          description:
+            "If true and message is set (without bridge_to), automatically hang up after speaking the message (default: false).",
+        },
+      },
+      required: ["to"],
+      additionalProperties: false,
+    },
+    execute: async (args, userId, ctx) => {
+      const data = z
+        .object({
+          to: z.string().min(4),
+          from: z.string().optional(),
+          message: z.string().max(2000).optional(),
+          voice: z.enum(["female", "male"]).optional(),
+          bridge_to: z.string().optional(),
+          hangup_after_speak: z.boolean().optional(),
+        })
+        .parse(args);
+
+      const connectionId =
+        process.env.TELNYX_CALL_CONTROL_APP_ID ?? process.env.TELNYX_CONNECTION_ID;
+      if (!connectionId) {
+        throw new Error(
+          "Outbound AI calling is not configured (missing TELNYX_CONNECTION_ID / TELNYX_CALL_CONTROL_APP_ID).",
+        );
+      }
+
+      const { data: profile, error: profErr } = await supabaseAdmin
+        .from("profiles")
+        .select("credit_balance")
+        .eq("id", userId)
+        .maybeSingle();
+      if (profErr) throw new Error(profErr.message);
+      if (!profile || Number(profile.credit_balance) <= 0) {
+        throw new Error("Insufficient credits. Please top up your Ring Ringa balance to make calls.");
+      }
+
+      const to = normalizeE164(data.to);
+      if (!/^\+\d{7,16}$/.test(to)) {
+        throw new Error(`Invalid destination phone number "${data.to}". Use E.164 format.`);
+      }
+
+      let fromNumber = data.from ? normalizeE164(data.from) : null;
+      if (fromNumber) {
+        const [{ data: owned }, { data: verified }] = await Promise.all([
+          supabaseAdmin
+            .from("phone_numbers")
+            .select("phone_number")
+            .eq("user_id", userId)
+            .eq("phone_number", fromNumber)
+            .neq("status", "pending_payment")
+            .maybeSingle(),
+          (supabaseAdmin as any)
+            .from("verified_caller_ids")
+            .select("phone_number")
+            .eq("user_id", userId)
+            .eq("phone_number", fromNumber)
+            .eq("status", "verified")
+            .maybeSingle(),
+        ]);
+        if (!owned && !verified) {
+          throw new Error(`You do not own or have verified caller ID ${fromNumber}.`);
+        }
+      } else {
+        const { data: firstOwned } = await supabaseAdmin
+          .from("phone_numbers")
+          .select("phone_number")
+          .eq("user_id", userId)
+          .neq("status", "pending_payment")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        fromNumber =
+          firstOwned?.phone_number ??
+          process.env.TELNYX_PUBLIC_CALLER_ID ??
+          process.env.TELNYX_DEFAULT_CALLER_ID ??
+          process.env.PUBLIC_CALLER_ID ??
+          null;
+      }
+
+      if (!fromNumber) {
+        throw new Error("No caller ID or owned phone number available to place the call.");
+      }
+
+      const rateInfo = getRateForNumber(to);
+      const { data: callRow, error: insErr } = await supabaseAdmin
+        .from("calls")
+        .insert({
+          user_id: userId,
+          to_number: to,
+          from_number: fromNumber,
+          country_code: rateInfo.country,
+          rate_per_minute: rateInfo.rate,
+          status: "initiated",
+        })
+        .select("id")
+        .single();
+      if (insErr) throw new Error(insErr.message);
+
+      const bridgeTo = data.bridge_to ? normalizeE164(data.bridge_to) : undefined;
+      const clientState = btoa(
+        JSON.stringify({
+          callId: callRow.id,
+          userId,
+          message: data.message,
+          bridgeTo,
+          voice: data.voice ?? "female",
+          hangupAfterSpeak: data.hangup_after_speak ?? false,
+        }),
+      );
+
+      const telnyxBody: Record<string, unknown> = {
+        connection_id: connectionId,
+        to,
+        from: fromNumber,
+        client_state: clientState,
+      };
+      if (ctx.origin) {
+        telnyxBody.webhook_url = `${ctx.origin}/api/public/telnyx-call-webhook`;
+      }
+
+      const res = await fetch(`${TELNYX_BASE}/calls`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${telnyxKey()}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(telnyxBody),
+      });
+
+      const json = (await res.json()) as {
+        data?: { call_control_id?: string; call_leg_id?: string; is_alive?: boolean };
+        errors?: Array<{ detail?: string; title?: string }>;
+      };
+
+      if (!res.ok) {
+        const detail =
+          json.errors?.[0]?.detail ?? json.errors?.[0]?.title ?? `Telnyx returned ${res.status}`;
+        await supabaseAdmin
+          .from("calls")
+          .update({ status: "failed", updated_at: new Date().toISOString() })
+          .eq("id", callRow.id);
+        throw new Error(detail);
+      }
+
+      const callControlId = json.data?.call_control_id ?? null;
+      if (callControlId) {
+        await supabaseAdmin
+          .from("calls")
+          .update({
+            telnyx_call_control_id: callControlId,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", callRow.id);
+      }
+
+      return {
+        ok: true,
+        call_id: callRow.id,
+        telnyx_call_control_id: callControlId,
+        from: fromNumber,
+        to,
+        rate_per_minute: rateInfo.rate,
+        status: "initiated",
+      };
+    },
+  },
+  {
+    name: "speak_on_call",
+    description: "Speak a text-to-speech message on an active Ring Ringa call.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        call_id: { type: "string", description: "Call UUID (from make_call or list_calls)" },
+        message: { type: "string", description: "Text to speak on the call" },
+        voice: { type: "string", enum: ["female", "male"] },
+      },
+      required: ["call_id", "message"],
+      additionalProperties: false,
+    },
+    execute: async (args, userId) => {
+      const data = z
+        .object({
+          call_id: z.string().uuid(),
+          message: z.string().min(1).max(2000),
+          voice: z.enum(["female", "male"]).optional(),
+        })
+        .parse(args);
+
+      const { data: callRow, error } = await supabaseAdmin
+        .from("calls")
+        .select("id, telnyx_call_control_id, status")
+        .eq("id", data.call_id)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!callRow) throw new Error("Call not found.");
+      if (!callRow.telnyx_call_control_id) {
+        throw new Error("This call does not have an active Telnyx Call Control ID.");
+      }
+
+      const res = await fetch(
+        `${TELNYX_BASE}/calls/${encodeURIComponent(callRow.telnyx_call_control_id)}/actions/speak`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${telnyxKey()}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            payload: data.message,
+            voice: data.voice ?? "female",
+            language: "en-US",
+          }),
+        },
+      );
+      const json = (await res.json()) as { errors?: Array<{ detail?: string; title?: string }> };
+      if (!res.ok) {
+        throw new Error(
+          json.errors?.[0]?.detail ?? json.errors?.[0]?.title ?? `Telnyx returned ${res.status}`,
+        );
+      }
+      return { ok: true, call_id: data.call_id };
+    },
+  },
+  {
+    name: "hangup_call",
+    description: "Hang up an active Ring Ringa call.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        call_id: { type: "string", description: "Call UUID (from make_call or list_calls)" },
+      },
+      required: ["call_id"],
+      additionalProperties: false,
+    },
+    execute: async (args, userId) => {
+      const { call_id } = z.object({ call_id: z.string().uuid() }).parse(args);
+      const { data: callRow, error } = await supabaseAdmin
+        .from("calls")
+        .select("id, telnyx_call_control_id")
+        .eq("id", call_id)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!callRow) throw new Error("Call not found.");
+      if (!callRow.telnyx_call_control_id) {
+        throw new Error("This call does not have an active Telnyx Call Control ID.");
+      }
+
+      const res = await fetch(
+        `${TELNYX_BASE}/calls/${encodeURIComponent(callRow.telnyx_call_control_id)}/actions/hangup`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${telnyxKey()}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({}),
+        },
+      );
+      const json = (await res.json()) as { errors?: Array<{ detail?: string; title?: string }> };
+      if (!res.ok) {
+        throw new Error(
+          json.errors?.[0]?.detail ?? json.errors?.[0]?.title ?? `Telnyx returned ${res.status}`,
+        );
+      }
+      return { ok: true, call_id };
+    },
+  },
 ];
 
 const TOOL_MAP = new Map(TOOLS.map((t) => [t.name, t]));
@@ -1053,6 +1361,7 @@ type JsonRpcRequest = {
 export async function handleMcpJsonRpc(
   payload: JsonRpcRequest,
   userId: string,
+  origin?: string,
 ): Promise<Record<string, unknown> | null> {
   const id = payload.id ?? null;
   const method = payload.method;
@@ -1122,7 +1431,7 @@ export async function handleMcpJsonRpc(
         }
 
         try {
-          const result = await tool.execute(params.arguments ?? {}, userId);
+          const result = await tool.execute(params.arguments ?? {}, userId, { userId, origin });
           return {
             jsonrpc: "2.0",
             id,

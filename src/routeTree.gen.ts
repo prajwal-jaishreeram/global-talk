@@ -29,6 +29,7 @@ import { Route as AuthenticatedDashboardNumbersRouteImport } from './routes/_aut
 import { Route as AuthenticatedDashboardRatesRouteImport } from './routes/_authenticated.dashboard.rates'
 import { Route as AuthenticatedDashboardSettingsRouteImport } from './routes/_authenticated.dashboard.settings'
 import { Route as ApiPublicPolarWebhookRouteImport } from './routes/api/public/polar-webhook'
+import { Route as ApiPublicTelnyxCallWebhookRouteImport } from './routes/api/public/telnyx-call-webhook'
 import { Route as ApiPublicTelnyxSmsWebhookRouteImport } from './routes/api/public/telnyx-sms-webhook'
 import { Route as ApiPublicPaymentsWebhookRouteImport } from './routes/api/public/payments/webhook'
 import { Route as LovableEmailAuthPreviewRouteImport } from './routes/lovable/email/auth/preview'
@@ -144,6 +145,12 @@ const ApiPublicPolarWebhookRoute = ApiPublicPolarWebhookRouteImport.update({
   path: '/api/public/polar-webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicTelnyxCallWebhookRoute =
+  ApiPublicTelnyxCallWebhookRouteImport.update({
+    id: '/api/public/telnyx-call-webhook',
+    path: '/api/public/telnyx-call-webhook',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicTelnyxSmsWebhookRoute =
   ApiPublicTelnyxSmsWebhookRouteImport.update({
     id: '/api/public/telnyx-sms-webhook',
@@ -204,6 +211,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/rates': typeof AuthenticatedDashboardRatesRoute
   '/dashboard/settings': typeof AuthenticatedDashboardSettingsRoute
   '/api/public/polar-webhook': typeof ApiPublicPolarWebhookRoute
+  '/api/public/telnyx-call-webhook': typeof ApiPublicTelnyxCallWebhookRoute
   '/api/public/telnyx-sms-webhook': typeof ApiPublicTelnyxSmsWebhookRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
@@ -231,6 +239,7 @@ export interface FileRoutesByTo {
   '/dashboard/rates': typeof AuthenticatedDashboardRatesRoute
   '/dashboard/settings': typeof AuthenticatedDashboardSettingsRoute
   '/api/public/polar-webhook': typeof ApiPublicPolarWebhookRoute
+  '/api/public/telnyx-call-webhook': typeof ApiPublicTelnyxCallWebhookRoute
   '/api/public/telnyx-sms-webhook': typeof ApiPublicTelnyxSmsWebhookRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
@@ -261,6 +270,7 @@ export interface FileRoutesById {
   '/_authenticated/dashboard/rates': typeof AuthenticatedDashboardRatesRoute
   '/_authenticated/dashboard/settings': typeof AuthenticatedDashboardSettingsRoute
   '/api/public/polar-webhook': typeof ApiPublicPolarWebhookRoute
+  '/api/public/telnyx-call-webhook': typeof ApiPublicTelnyxCallWebhookRoute
   '/api/public/telnyx-sms-webhook': typeof ApiPublicTelnyxSmsWebhookRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
@@ -291,6 +301,7 @@ export interface FileRouteTypes {
     | '/dashboard/rates'
     | '/dashboard/settings'
     | '/api/public/polar-webhook'
+    | '/api/public/telnyx-call-webhook'
     | '/api/public/telnyx-sms-webhook'
     | '/dashboard/'
     | '/api/public/payments/webhook'
@@ -318,6 +329,7 @@ export interface FileRouteTypes {
     | '/dashboard/rates'
     | '/dashboard/settings'
     | '/api/public/polar-webhook'
+    | '/api/public/telnyx-call-webhook'
     | '/api/public/telnyx-sms-webhook'
     | '/dashboard'
     | '/api/public/payments/webhook'
@@ -347,6 +359,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard/rates'
     | '/_authenticated/dashboard/settings'
     | '/api/public/polar-webhook'
+    | '/api/public/telnyx-call-webhook'
     | '/api/public/telnyx-sms-webhook'
     | '/_authenticated/dashboard/'
     | '/api/public/payments/webhook'
@@ -369,6 +382,7 @@ export interface RootRouteChildren {
   AuthLoginRoute: typeof AuthLoginRoute
   AuthSignupRoute: typeof AuthSignupRoute
   ApiPublicPolarWebhookRoute: typeof ApiPublicPolarWebhookRoute
+  ApiPublicTelnyxCallWebhookRoute: typeof ApiPublicTelnyxCallWebhookRoute
   ApiPublicTelnyxSmsWebhookRoute: typeof ApiPublicTelnyxSmsWebhookRoute
   ApiPublicPaymentsWebhookRoute: typeof ApiPublicPaymentsWebhookRoute
   LovableEmailAuthPreviewRoute: typeof LovableEmailAuthPreviewRoute
@@ -520,6 +534,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicPolarWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/telnyx-call-webhook': {
+      id: '/api/public/telnyx-call-webhook'
+      path: '/api/public/telnyx-call-webhook'
+      fullPath: '/api/public/telnyx-call-webhook'
+      preLoaderRoute: typeof ApiPublicTelnyxCallWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/telnyx-sms-webhook': {
       id: '/api/public/telnyx-sms-webhook'
       path: '/api/public/telnyx-sms-webhook'
@@ -624,6 +645,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthLoginRoute: AuthLoginRoute,
   AuthSignupRoute: AuthSignupRoute,
   ApiPublicPolarWebhookRoute: ApiPublicPolarWebhookRoute,
+  ApiPublicTelnyxCallWebhookRoute: ApiPublicTelnyxCallWebhookRoute,
   ApiPublicTelnyxSmsWebhookRoute: ApiPublicTelnyxSmsWebhookRoute,
   ApiPublicPaymentsWebhookRoute: ApiPublicPaymentsWebhookRoute,
   LovableEmailAuthPreviewRoute: LovableEmailAuthPreviewRoute,
